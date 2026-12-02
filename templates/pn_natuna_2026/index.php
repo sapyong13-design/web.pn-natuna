@@ -97,6 +97,9 @@ $this->addHeadLink(htmlspecialchars($canonicalUrl, ENT_QUOTES, 'UTF-8'), 'canoni
   <?php $tplPath = JPATH_THEMES . '/' . $this->template; ?>
   <link rel="stylesheet" href="/templates/<?php echo $this->template; ?>/css/fonts.css?v=<?php echo @filemtime($tplPath . '/css/fonts.css') ?: '1'; ?>" />
   <link rel="stylesheet" href="/templates/<?php echo $this->template; ?>/css/template-4b123344.css?v=<?php echo @filemtime($tplPath . '/css/template-4b123344.css') ?: '1'; ?>" />
+  <?php if ($isHome) : ?>
+  <link rel="stylesheet" href="/templates/<?php echo $this->template; ?>/css/home-announcement.css?v=<?php echo filemtime($tplPath . '/css/home-announcement.css'); ?>" />
+  <?php endif; ?>
   <jdoc:include type="scripts" />
   <?php /* Versi dari mtime, sama seperti CSS di atas. Versi statis membuat browser
            memakai JS lama setelah deploy sampai pengunjung menghapus cache. */ ?>
@@ -196,19 +199,16 @@ $this->addHeadLink(htmlspecialchars($canonicalUrl, ENT_QUOTES, 'UTF-8'), 'canoni
       <?php endif; ?>
     </section>
     <section class="quick-links app-strip">
+      <nav class="service-start" aria-labelledby="service-start-title">
+        <h2 id="service-start-title">Mulai dari sini</h2>
+        <div class="service-start__links">
+          <a href="<?php echo function_exists('pn_natuna_sipp_render_schedule') ? '#sipp-schedule-title' : 'https://sipp.pn-natuna.go.id/list_jadwal_sidang'; ?>">Jadwal Sidang</a>
+          <a href="https://sipp.pn-natuna.go.id/" target="_blank" rel="noopener">Telusuri Perkara</a>
+          <a href="/layanan-publik/permohonan-informasi">Ajukan Informasi</a>
+          <a href="/layanan-publik/regulasi-pengaduan">Buat Pengaduan</a>
+        </div>
+      </nav>
       <jdoc:include type="modules" name="quick-links" style="card" />
-    </section>
-    <section class="mobile-start-here" aria-labelledby="mobile-start-title">
-      <div class="mobile-section-heading">
-        <p>Jalan pintas layanan</p>
-        <h2 id="mobile-start-title">Mulai dari sini</h2>
-      </div>
-      <div class="mobile-start-grid">
-        <a href="/informasi-perkara"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v2H5a2 2 0 0 0-2 2v14h18V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2zm12 8v8H5v-8z" fill="currentColor"/></svg><span><strong>Jadwal Sidang</strong><small>Lihat agenda hari ini</small></span></a>
-        <a href="https://sipp.pn-natuna.go.id/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 4.5-9 4.5-9-4.5zm-7 8.2 7 3.5 7-3.5V17l-7 4-7-4z" fill="currentColor"/></svg><span><strong>Telusuri Perkara</strong><small>Buka layanan SIPP</small></span></a>
-        <a href="/layanan-publik/permohonan-informasi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v18H4zm3 4v2h10V7zm0 4v2h10v-2zm0 4v2h7v-2z" fill="currentColor"/></svg><span><strong>Ajukan Informasi</strong><small>Layanan informasi publik</small></span></a>
-        <a href="/layanan-publik/regulasi-pengaduan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1 5h2v7h-2zm0 9h2v2h-2z" fill="currentColor"/></svg><span><strong>Buat Pengaduan</strong><small>Sampaikan secara aman</small></span></a>
-      </div>
     </section>
   <?php endif; ?>
 

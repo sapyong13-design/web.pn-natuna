@@ -11,7 +11,7 @@ defined('_JEXEC') or die;
 use Joomla\CMS\Factory;
 use Joomla\CMS\Router\Route;
 
-function pn_natuna_hero_latest_articles(int $catId, int $limit = 4): array
+function pn_natuna_hero_latest_articles(int $catId, int $limit = 4, ?string $highlightDate = null): array
 {
     try {
         $db = Factory::getDbo();
@@ -33,6 +33,11 @@ function pn_natuna_hero_latest_articles(int $catId, int $limit = 4): array
             ->where('(' . $db->quoteName('a.publish_down') . ' IS NULL OR ' . $db->quoteName('a.publish_down') . ' = ' . $db->quote($db->getNullDate()) . ' OR ' . $db->quoteName('a.publish_down') . ' >= ' . $db->quote($now) . ')')
             ->order('CASE WHEN ' . $db->quoteName('a.publish_up') . ' > ' . $db->quote('2000-01-02 00:00:00') . ' THEN ' . $db->quoteName('a.publish_up') . ' ELSE ' . $db->quoteName('a.created') . ' END DESC')
             ->setLimit($limit);
+        if ($highlightDate !== null) {
+            $metadata = 'CASE WHEN JSON_VALID(a.metadata) THEN a.metadata ELSE ' . $db->quote('{}') . ' END';
+            $deadline = 'REPLACE(JSON_EXTRACT(' . $metadata . ', ' . $db->quote('$.homepage_deadline') . '), ' . $db->quote('"') . ', ' . $db->quote('') . ')';
+            $query->where('(' . $deadline . ' IS NULL OR ' . $deadline . ' NOT LIKE ' . $db->quote('____-__-__') . ' OR ' . $deadline . ' >= ' . $db->quote($highlightDate) . ')');
+        }
         $db->setQuery($query);
         $items = $db->loadObjectList() ?: [];
         foreach ($items as $item) {
@@ -170,87 +175,93 @@ function pn_natuna_announcement_date(string $created): string
     $ts = strtotime($created);
     return $ts ? date('j', $ts) . ' ' . $months[(int) date('n', $ts)] . ' ' . date('Y', $ts) : '';
 }
-function pn_natuna_render_latest_announcements(?array $articles = null, ?array $videos = null): void
+function pn_natuna_render_latest_announcements(?array $articles = null, ?array $videos = null, ?DateTimeImmutable $now = null): void
 {
-    $articles ??= pn_natuna_hero_latest_articles(13, 1);
+    $jakarta = new DateTimeZone('Asia/Jakarta');
+    $today = ($now ?? new DateTimeImmutable('now', $jakarta))->setTimezone($jakarta)->format('Y-m-d');
+    $articles ??= pn_natuna_hero_latest_articles(13, 1, $today);
     if (!$articles) {
         return;
     }
     $videos ??= function_exists('pn_natuna_youtube_load_cache') ? pn_natuna_youtube_load_cache() : [];
-    $videos = array_slice(array_values($videos), 0, 5);
+    $moreVideos = count($videos) > 2;
+    $videos = array_slice(array_values($videos), 0, 2);
     if (!$videos && function_exists('pn_natuna_youtube_pinned')) {
         $videos = pn_natuna_youtube_pinned();
     }
     $feature = array_values($articles)[0];
-    $featureExcerpt = pn_natuna_hero_excerpt($feature->introtext ?: ($feature->metadesc ?: $feature->fulltext), 150);
-    // Video pertama yang mengisi shell pemutar; sisanya jadi rail di sebelahnya.
-    $activeVideo = $videos[0] ?? null;
+    $metadata = json_decode((string) ($feature->metadata ?? ''), true) ?: [];
+    $date = $metadata['homepage_deadline'] ?? '';
+    $deadline = is_string($date) && preg_match('/^\d{4}-\d{2}-\d{2}$/D', $date)
+        ? DateTimeImmutable::createFromFormat('!Y-m-d', $date, $jakarta)
+        : false;
+    $timed = $deadline !== false && $deadline->format('Y-m-d') === $date && $date >= $today;
+    $image = pn_natuna_announcement_image($feature);
+    $srcset = pn_natuna_hero_article_srcset($image);
+    $size = is_file(JPATH_ROOT . $image) ? getimagesize(JPATH_ROOT . $image) : false;
+    $href = pn_natuna_hero_article_url($feature, 13);
+    $cta = $timed ? (trim((string) ($metadata['homepage_cta'] ?? '')) ?: 'Baca pengumuman') : 'Baca pengumuman';
+    $shortTitle = trim((string) ($metadata['homepage_title'] ?? '')) ?: $feature->title;
+    $excerpt = $timed ? '' : pn_natuna_hero_excerpt($feature->introtext ?: ($feature->metadesc ?? '') ?: ($feature->fulltext ?? ''), 180);
+    $escape = static fn(string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+    $arrow = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
     ?>
-    <section class="module-card announcement-showcase" aria-labelledby="announcement-showcase-title">
-      <div class="news-cards-head announcement-showcase__head">
-        <div class="section-head">
-          <p class="section-kicker">Informasi Resmi &amp; Dokumentasi</p>
-          <h2 id="announcement-showcase-title">Pengumuman &amp; Video Terbaru</h2>
-          <p class="section-desc">Pengumuman resmi dan dokumentasi terbaru Pengadilan Negeri Natuna.</p>
-        </div>
-        <div class="announcement-showcase__actions">
-          <a class="section-action" href="/pengumuman">Semua Pengumuman <span aria-hidden="true">&rarr;</span></a>
-          <a class="announcement-showcase__channel-link" href="https://www.youtube.com/channel/UCuPb35OggK2PKdW7Ed0qszA" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">▶</span> Kunjungi channel</a>
-        </div>
-      </div>
-      <div class="announcement-showcase__grid">
-        <?php
-        // Klik pertama selalu menuju artikel pengumumannya sendiri. Pembaca perlu
-        // membaca isi dan dasar suratnya lebih dulu; tautan ke laman instansi lain
-        // (mis. Uji Publik di siwas.mahkamahagung.go.id) tersedia di dalam artikel,
-        // pada banner dan pada tautan "Buka laman Uji Publik".
-        $featureImage = pn_natuna_announcement_image($feature);
-        $featureHref = pn_natuna_hero_article_url($feature, 13);
-        $featurePortrait = pn_natuna_announcement_is_portrait($featureImage);
-        ?>
-        <a class="announcement-feature<?php echo $featurePortrait ? ' announcement-feature--portrait' : ''; ?>" href="<?php echo htmlspecialchars($featureHref, ENT_QUOTES, 'UTF-8'); ?>">
-          <span class="announcement-feature__eyebrow">Pengumuman terbaru</span>
-          <span class="announcement-feature__media">
-            <img src="<?php echo htmlspecialchars($featureImage, ENT_QUOTES, 'UTF-8'); ?>" alt="" width="760" height="460" loading="lazy" decoding="async">
-            <span class="announcement-feature__badge">Terbaru</span>
-          </span>
-          <span class="announcement-feature__copy">
-            <time><?php echo htmlspecialchars(pn_natuna_announcement_date($feature->created), ENT_QUOTES, 'UTF-8'); ?></time>
-            <strong><?php echo htmlspecialchars($feature->title, ENT_QUOTES, 'UTF-8'); ?></strong>
-            <?php if ($featureExcerpt !== '') : ?><span class="announcement-feature__excerpt"><?php echo $featureExcerpt; ?></span><?php endif; ?>
-            <span class="announcement-feature__cta">Baca Pengumuman <span aria-hidden="true">&rarr;</span></span>
-          </span>
+    <section class="court-desk" aria-labelledby="announcement-showcase-title" data-court-desk>
+      <header class="court-desk__head">
+        <h2 id="announcement-showcase-title">Pengumuman &amp; Video Terbaru</h2>
+        <a href="/pengumuman">Arsip pengumuman <?php echo $arrow; ?></a>
+      </header>
+      <div class="court-desk__body">
+      <article class="court-desk__story" aria-labelledby="court-desk-story-title">
+        <a class="court-desk__poster" href="<?php echo $escape($image); ?>" target="_blank" rel="noopener" data-desk-poster aria-label="Perbesar poster <?php echo $escape($shortTitle); ?>">
+          <img src="<?php echo $escape($image); ?>"<?php if ($srcset !== '') : ?> srcset="<?php echo $escape($srcset); ?>" sizes="auto, 180px"<?php endif; ?><?php if ($size !== false) : ?> width="<?php echo (int) $size[0]; ?>" height="<?php echo (int) $size[1]; ?>"<?php endif; ?> alt="" loading="lazy" decoding="async">
+          <span>Perbesar</span>
         </a>
-        <?php if ($activeVideo) : ?>
-          <div class="youtube-showcase" data-youtube-showcase>
-            <span class="youtube-showcase__eyebrow">Video pilihan</span>
-            <div class="youtube-showcase-player" data-youtube-player>
-              <img src="<?php echo htmlspecialchars($activeVideo['thumbnail'], ENT_QUOTES, 'UTF-8'); ?>" alt="" width="1280" height="720" loading="lazy" decoding="async" data-youtube-preview>
-              <span class="youtube-showcase-player__shade" aria-hidden="true"></span>
-              <button class="youtube-showcase-play" type="button" data-youtube-play aria-label="Putar video: <?php echo htmlspecialchars($activeVideo['title'], ENT_QUOTES, 'UTF-8'); ?>"><span class="youtube-showcase-play__icon" aria-hidden="true">&#9654;</span><span class="youtube-showcase-play__label">Putar video</span></button>
-              <div class="youtube-showcase-player__copy">
-                <span class="youtube-showcase-player__meta">Channel Resmi PN Natuna <span aria-hidden="true">&middot;</span> <span data-youtube-source><?php echo ($activeVideo['source'] ?? '') === 'wajib' ? 'Video pilihan' : 'Video terbaru'; ?></span></span>
-                <strong data-youtube-title><?php echo htmlspecialchars($activeVideo['title'], ENT_QUOTES, 'UTF-8'); ?></strong>
-                <a href="<?php echo htmlspecialchars($activeVideo['url'], ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" data-youtube-fallback>Tonton di YouTube</a>
-              </div>
-            </div>
-            <div class="youtube-showcase-rail__viewport">
-              <ul class="youtube-showcase-rail" aria-label="Pilih video">
-                <?php foreach ($videos as $index => $video) : ?>
-                  <li>
-                    <button class="youtube-showcase-item<?php echo $index === 0 ? ' is-active' : ''; ?>" type="button" data-youtube-item data-video-id="<?php echo htmlspecialchars($video['id'], ENT_QUOTES, 'UTF-8'); ?>" data-video-title="<?php echo htmlspecialchars($video['title'], ENT_QUOTES, 'UTF-8'); ?>" data-video-thumbnail="<?php echo htmlspecialchars($video['thumbnail'], ENT_QUOTES, 'UTF-8'); ?>" data-video-source="<?php echo htmlspecialchars((string) ($video['source'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>" aria-current="<?php echo $index === 0 ? 'true' : 'false'; ?>" aria-label="Pilih video: <?php echo htmlspecialchars($video['title'], ENT_QUOTES, 'UTF-8'); ?>">
-                      <span class="youtube-showcase-item__media"><img src="<?php echo htmlspecialchars($video['thumbnail'], ENT_QUOTES, 'UTF-8'); ?>" alt="" width="240" height="135" loading="lazy" decoding="async"><span class="youtube-showcase-item__play" aria-hidden="true">&#9654;</span></span>
-                      <span class="youtube-showcase-item__copy"><strong><?php echo htmlspecialchars($video['title'], ENT_QUOTES, 'UTF-8'); ?></strong><span class="youtube-showcase-item__state"><?php echo $index === 0 ? 'Sedang dipilih' : (($video['source'] ?? '') === 'wajib' ? 'Pilihan' : 'Terbaru'); ?></span></span>
-                    </button>
-                  </li>
-                <?php endforeach; ?>
-              </ul>
-            </div>
-            <div class="mobile-rail-status youtube-showcase-count" data-youtube-count><span class="mobile-rail-hint">Geser untuk memilih video</span><output>1 dari <?php echo count($videos); ?></output></div>
-            <p class="youtube-showcase-status visually-hidden" aria-live="polite" aria-atomic="true" data-youtube-status></p>
-          </div>
-        <?php endif; ?>
+        <div class="court-desk__story-copy">
+          <h3 id="court-desk-story-title"><?php echo $escape($shortTitle); ?></h3>
+          <?php if ($timed) : ?>
+            <dl class="court-desk__deadline">
+              <dt>Batas pendaftaran</dt>
+              <dd><time datetime="<?php echo $date; ?>"><?php echo $escape(pn_natuna_announcement_date($date)); ?></time></dd>
+            </dl>
+          <?php else : ?>
+            <p class="court-desk__date"><?php echo $escape(pn_natuna_announcement_date($feature->created)); ?></p>
+            <?php if ($excerpt !== '') : ?><p class="court-desk__excerpt"><?php echo $excerpt; ?></p><?php endif; ?>
+          <?php endif; ?>
+          <a class="court-desk__article-link is-primary" href="<?php echo $escape($href); ?>"><?php echo $escape($cta); ?> <?php echo $arrow; ?></a>
+        </div>
+      </article>
+      <?php if ($videos) : ?>
+        <section class="court-desk__screening" aria-labelledby="court-desk-videos">
+          <h3 id="court-desk-videos">Video PN Natuna</h3>
+          <ul class="court-desk__playlist">
+            <?php foreach ($videos as $video) : ?>
+              <?php $videoLabel = match ($video['id']) {
+                  '-Di2t-yUZ1I' => 'Profil Pengadilan',
+                  'kQ0dMRp1W_g' => 'Panduan e-Berpadu',
+                  default => $video['title'],
+              }; ?>
+              <li>
+                <a class="court-desk__video" href="<?php echo $escape($video['url']); ?>" data-desk-video="<?php echo $escape($video['id']); ?>" data-video-title="<?php echo $escape($video['title']); ?>" aria-label="Putar video: <?php echo $escape($videoLabel); ?>">
+                  <img src="<?php echo $escape($video['thumbnail']); ?>" alt="" width="120" height="68" loading="lazy" decoding="async">
+                  <strong><?php echo $escape($videoLabel); ?></strong>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 11 7-11 7z"/></svg>
+                </a>
+              </li>
+            <?php endforeach; ?>
+          </ul>
+          <a class="court-desk__channel" href="https://www.youtube.com/channel/UCuPb35OggK2PKdW7Ed0qszA/videos" target="_blank" rel="noopener noreferrer"><?php echo $moreVideos ? 'Lihat semua video' : 'Kanal YouTube'; ?> <?php echo $arrow; ?></a>
+        </section>
+      <?php endif; ?>
       </div>
+      <dialog class="court-desk__dialog" aria-labelledby="court-desk-dialog-title" data-desk-dialog>
+        <header>
+          <h3 id="court-desk-dialog-title"></h3>
+          <form method="dialog"><button type="submit" autofocus>Tutup</button></form>
+        </header>
+        <div class="court-desk__dialog-media" data-desk-media></div>
+        <footer><a data-desk-source target="_blank" rel="noopener noreferrer"></a></footer>
+      </dialog>
     </section>
     <?php
 }
@@ -311,7 +322,7 @@ function pn_natuna_hero_agenda_today(): int
 function pn_natuna_render_hero_slider(): void
 {
     $berita = pn_natuna_hero_latest_articles(12, 4);
-    $pengumuman = pn_natuna_hero_latest_articles(13, 4);
+    $pengumuman = pn_natuna_hero_latest_articles(13, 4, (new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d'));
 
     $agendaToday = pn_natuna_hero_agenda_today();
     $sippStatus = function_exists('pn_natuna_sipp_day_status')

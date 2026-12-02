@@ -4,7 +4,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const close = document.querySelector('.menu-close');
   const backdrop = document.querySelector('.menu-backdrop');
   setupAmpuhDirectory();
-  setupYouTubeShowcase();
+  setupCourtDesk();
+  setupFacilityGallery();
   setupMobileMenuFilter();
   setupMobileRailStatus();
   setupTransparencyArchives();
@@ -537,6 +538,123 @@ function setupStickyNav() {
   window.addEventListener('scroll', onScroll, { passive: true });
   window.addEventListener('load', onScroll);
   updateScrollState();
+}
+
+function setupFacilityGallery() {
+  const gallery = document.querySelector('.facility-grid');
+  if (!gallery) return;
+
+  const cards = [...gallery.querySelectorAll('.facility-card')];
+  if (cards.length < 2) return;
+  const tablist = document.createElement('div');
+  tablist.className = 'facility-tabs';
+  tablist.setAttribute('role', 'tablist');
+  tablist.setAttribute('aria-label', 'Pilih foto fasilitas');
+
+  const viewer = document.createElement('dialog');
+  viewer.className = 'facility-viewer';
+  viewer.setAttribute('aria-labelledby', 'facility-viewer-title');
+  viewer.innerHTML = '<div class="facility-viewer__head"><h2 id="facility-viewer-title"></h2><form method="dialog"><button type="submit" autofocus>Tutup foto</button></form></div><img alt="">';
+  const viewerTitle = viewer.querySelector('h2');
+  const viewerImage = viewer.querySelector('img');
+  viewer.addEventListener('click', (event) => {
+    if (event.target !== viewer) return;
+    const bounds = viewer.getBoundingClientRect();
+    if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) viewer.close();
+  });
+  gallery.append(viewer);
+
+  const guides = cards.map((card, index) => {
+    const [photo, title, description] = card.children;
+    const panel = document.createElement('div');
+    panel.id = `facility-panel-${index}`;
+    panel.className = 'facility-panel';
+    panel.setAttribute('role', 'tabpanel');
+
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.id = `facility-tab-${index}`;
+    const image = photo.querySelector('img');
+    const thumbnail = document.createElement('img');
+    thumbnail.className = 'facility-tabs__thumb';
+    thumbnail.alt = '';
+    thumbnail.loading = 'lazy';
+    thumbnail.decoding = 'async';
+    thumbnail.src = image.srcset.split(/\s+/, 1)[0] || image.src;
+    const preview = document.createElement('span');
+    preview.className = 'facility-tabs__preview';
+    const check = document.createElement('span');
+    check.className = 'facility-tabs__check';
+    check.setAttribute('aria-hidden', 'true');
+    check.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>';
+    preview.append(thumbnail, check);
+    const label = document.createElement('span');
+    label.textContent = title.textContent;
+    tab.append(preview, label);
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-controls', panel.id);
+    tablist.append(tab);
+    panel.setAttribute('aria-labelledby', tab.id);
+
+    const zoom = document.createElement('button');
+    zoom.type = 'button';
+    zoom.className = 'facility-panel__zoom';
+    zoom.setAttribute('aria-haspopup', 'dialog');
+    zoom.setAttribute('aria-label', `Perbesar foto ${title.textContent}`);
+    const zoomLabel = document.createElement('span');
+    zoomLabel.className = 'facility-panel__zoom-label';
+    zoomLabel.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg> Perbesar';
+    zoom.append(photo, zoomLabel);
+    zoom.addEventListener('click', () => {
+      viewerTitle.textContent = title.textContent;
+      viewerImage.alt = image.alt;
+      viewerImage.src = image.src;
+      viewer.showModal();
+    });
+
+    const caption = document.createElement('div');
+    caption.className = 'facility-panel__caption';
+    const copy = document.createElement('div');
+    copy.append(title, description);
+    card.className = 'facility-panel__link';
+    card.innerHTML = 'Lihat layanan <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>';
+    card.setAttribute('aria-label', `Lihat layanan: ${title.textContent}`);
+    caption.append(copy);
+    card.replaceWith(panel);
+    caption.append(card);
+    panel.append(zoom, caption);
+    return { tab, panel };
+  });
+
+  const activate = (selected) => {
+    guides.forEach(({ tab, panel }, index) => {
+      const active = index === selected;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      panel.hidden = !active;
+    });
+  };
+
+  guides.forEach(({ tab }, index) => {
+    tab.addEventListener('click', () => activate(index));
+    tab.addEventListener('keydown', (event) => {
+      let next;
+      if (event.key === 'ArrowRight') next = (index + 1) % guides.length;
+      else if (event.key === 'ArrowLeft') next = (index + guides.length - 1) % guides.length;
+      else if (event.key === 'ArrowDown') next = (index + 2) % guides.length;
+      else if (event.key === 'ArrowUp') next = (index + guides.length - 2) % guides.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = guides.length - 1;
+      else return;
+      event.preventDefault();
+      activate(next);
+      guides[next].tab.focus();
+    });
+  });
+
+  activate(0);
+  gallery.prepend(tablist);
+  gallery.classList.add('facility-grid--interactive');
 }
 
 function setupInstansiTabs() {
@@ -1765,7 +1883,6 @@ function setupMobileRailStatus() {
     rail.addEventListener('scroll', update, { passive: true });
     update();
   };
-  document.querySelectorAll('[data-youtube-showcase]').forEach((root) => bind(root.querySelector('.youtube-showcase-rail'), root.querySelector('[data-youtube-count]'), ':scope > li:not([hidden])'));
   const sidebar = document.querySelector('.home-juknis-sidebar');
   bind(sidebar, sidebar?.querySelector('[data-sidebar-rail-status]'), ':scope > .module-card, :scope > .instagram-cache');
 }
@@ -2297,75 +2414,51 @@ function setupApparatusDossier() {
 
 
 
-function setupYouTubeShowcase() {
-  const idPattern = /^[A-Za-z0-9_-]{11}$/;
-  document.querySelectorAll('[data-youtube-showcase]').forEach((root) => {
-    const player = root.querySelector('[data-youtube-player]');
-    const preview = root.querySelector('[data-youtube-preview]');
-    const play = root.querySelector('[data-youtube-play]');
-    const title = root.querySelector('[data-youtube-title]');
-    const fallback = root.querySelector('[data-youtube-fallback]');
-    const source = root.querySelector('[data-youtube-source]');
-    const status = root.querySelector('[data-youtube-status]');
-    const items = Array.from(root.querySelectorAll('[data-youtube-item]'));
-    if (!player || !preview || !play || !title || !fallback || !items.length) return;
+function setupCourtDesk() {
+  const desk = document.querySelector('[data-court-desk]');
+  if (!desk) return;
 
-    let active = items.find((item) => item.getAttribute('aria-current') === 'true') || items[0];
-    let iframe = null;
-    const video = (item) => {
-      const id = item.dataset.videoId || '';
-      if (!idPattern.test(id)) return null;
-      return { id, title: item.dataset.videoTitle || '', thumbnail: item.dataset.videoThumbnail || '', source: item.dataset.videoSource || '' };
-    };
-    const setActive = (item) => {
-      const selected = video(item);
-      if (!selected) return;
-      active = item;
-      items.forEach((button) => {
-        const current = button === item;
-        button.classList.toggle('is-active', current);
-        button.setAttribute('aria-current', String(current));
-        const state = button.querySelector('.youtube-showcase-item__state');
-        if (state) state.textContent = current ? 'Sedang dipilih' : (button.dataset.videoSource === 'wajib' ? 'Pilihan' : 'Terbaru');
-      });
-      title.textContent = selected.title;
-      if (source) source.textContent = selected.source === 'wajib' ? 'Video pilihan' : 'Video terbaru';
-      play.setAttribute('aria-label', `Putar video: ${selected.title}`);
-      fallback.href = `https://www.youtube.com/watch?v=${selected.id}`;
-      if (selected.thumbnail) preview.src = selected.thumbnail;
-      if (iframe) {
-        iframe.title = `Video YouTube: ${selected.title}`;
-        iframe.src = `https://www.youtube-nocookie.com/embed/${selected.id}?autoplay=1&rel=0`;
-      }
-      if (status) status.textContent = `Video dipilih: ${selected.title}`;
-    };
-    const playVideo = () => {
-      const selected = video(active);
-      if (!selected) return;
-      if (!iframe) {
-        iframe = document.createElement('iframe');
-        iframe.setAttribute('title', `Video YouTube: ${selected.title}`);
-        iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
-        iframe.setAttribute('allowfullscreen', '');
-        iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-        iframe.loading = 'lazy';
-        iframe.className = 'youtube-showcase-iframe';
-        player.appendChild(iframe);
-      }
-      iframe.src = `https://www.youtube-nocookie.com/embed/${selected.id}?autoplay=1&rel=0`;
-      player.classList.add('is-playing');
-      fallback.classList.add('youtube-showcase-fallback-link');
-      player.insertAdjacentElement('afterend', fallback);
-      preview.hidden = true;
-      play.hidden = true;
-      if (status) status.textContent = `Memutar video: ${selected.title}`;
-    };
-    items.forEach((item) => item.addEventListener('click', () => setActive(item)));
-    player.addEventListener('click', (event) => {
-      if (event.target.closest('[data-youtube-fallback]')) return;
-      playVideo();
-    });
-    setActive(active);
+  const dialog = desk.querySelector('[data-desk-dialog]');
+  if (typeof dialog.showModal !== 'function') return;
+  const media = dialog.querySelector('[data-desk-media]');
+  const title = dialog.querySelector('h3');
+  const source = dialog.querySelector('[data-desk-source]');
+  let opener;
+
+  desk.addEventListener('click', (event) => {
+    const link = event.target.closest('[data-desk-poster], [data-desk-video]');
+    if (!link || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const id = link.dataset.deskVideo;
+    if (id !== undefined && !/^[A-Za-z0-9_-]{11}$/.test(id)) return;
+
+    event.preventDefault();
+    opener = link;
+    source.href = link.href;
+    if (id !== undefined) {
+      title.textContent = link.dataset.videoTitle;
+      source.textContent = 'Tonton di YouTube';
+      const frame = document.createElement('iframe');
+      frame.className = 'court-desk__iframe';
+      frame.title = `Video YouTube: ${title.textContent}`;
+      frame.allow = 'autoplay; encrypted-media; picture-in-picture';
+      frame.allowFullscreen = true;
+      frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      frame.src = `https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0`;
+      media.replaceChildren(frame);
+    } else {
+      title.textContent = desk.querySelector('#court-desk-story-title').textContent;
+      source.textContent = 'Buka poster di tab baru';
+      const image = document.createElement('img');
+      image.alt = `Poster ${title.textContent}`;
+      image.src = link.href;
+      media.replaceChildren(image);
+    }
+    dialog.showModal();
+  });
+
+  dialog.addEventListener('close', () => {
+    media.replaceChildren();
+    opener?.focus({ preventScroll: true });
   });
 }
 

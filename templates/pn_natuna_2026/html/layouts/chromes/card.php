@@ -23,7 +23,6 @@ if (trim((string) $module->content) === '') {
 $sectionMeta = [
     'home-alerts'     => ['kicker' => 'Layanan Publik', 'desc' => 'Standar dan komitmen pelayanan kami bagi masyarakat pencari keadilan.'],
     'quick-links'     => ['kicker' => 'Layanan', 'desc' => 'Akses cepat aplikasi peradilan yang paling sering digunakan.'],
-    'home-facilities' => ['kicker' => 'Fasilitas'],
     'home-survey'     => ['kicker' => 'Transparansi &amp; Kinerja'],
     'home-dipa'       => ['kicker' => 'Transparansi &amp; Kinerja'],
 ];

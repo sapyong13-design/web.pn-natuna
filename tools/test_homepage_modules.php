@@ -93,7 +93,8 @@ $expect(($modules[480]['published'] ?? '0') === '1', 'Facility gallery module mu
 $expect(substr_count($facilityContent, 'loading="lazy"') === 4, 'All facility gallery photos must be lazy loaded.');
 $expect(substr_count($facilityContent, 'decoding="async"') === 4, 'All facility gallery photos must decode asynchronously.');
 $expect(substr_count($facilityContent, 'srcset="') === 4, 'All facility gallery photos must expose responsive sources.');
-$expect(substr_count($facilityContent, 'sizes="(max-width: 760px) calc(100vw - 40px), 280px"') === 4, 'Facility gallery responsive sizes must match the card layout.');
+$expect(substr_count($facilityContent, 'sizes="auto,') === 4, 'Facility photos must use the rendered width when choosing an image.');
+$expect(str_contains($facilityContent, 'class="facility-card facility-card--featured" href="/jenis-layanan-ptsp"'), 'The featured facility must lead to PTSP services.');
 $facilityVariants = [
     'akses-disabilitas-2026-400.webp',
     'akses-disabilitas-2026-800.webp',

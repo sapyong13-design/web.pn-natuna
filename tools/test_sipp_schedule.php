@@ -49,15 +49,11 @@ foreach ([
     $expect($category === ['key' => $expectedKey, 'label' => $expectedLabel], "{$caseNumber} category must be {$expectedKey}.");
 }
 
-$cacheFile = pn_natuna_sipp_cache_file();
-$original = is_file($cacheFile) ? file_get_contents($cacheFile) : null;
-register_shutdown_function(static function () use ($cacheFile, $original): void {
-    if ($original === null) {
-        @unlink($cacheFile);
-    } else {
-        file_put_contents($cacheFile, $original);
-    }
-});
+$render = static function (array $cache, string $date): string {
+    ob_start();
+    pn_natuna_sipp_render_schedule($cache, new DateTimeImmutable($date, new DateTimeZone('Asia/Jakarta')));
+    return ob_get_clean();
+};
 
 $fixture = [
     'days' => [
@@ -68,10 +64,7 @@ $fixture = [
         'tomorrow' => ['date_label' => 'Jumat, 24 Jul. 2026', 'updated' => '', 'total' => '0', 'rows' => []],
     ],
 ];
-file_put_contents($cacheFile, json_encode($fixture));
-ob_start();
-pn_natuna_sipp_render_schedule();
-$output = ob_get_clean();
+$output = $render($fixture, '2026-07-23');
 $expect(str_contains($output, 'Jadwal Sidang Hari Ini &amp; Besok'), 'Renderer must announce both days.');
 $expect(str_contains($output, '>01<') && str_contains($output, '>02<'), 'Cards must show numbered sequence.');
 $expect(str_contains($output, 'Terdakwa</span>TRI YADI'), 'Card must show public primary party.');
@@ -91,6 +84,25 @@ $expect(str_contains($output, 'class="sipp-poster__meta"'), 'Poster must expose 
 $expect(str_contains($output, 'data-sipp-stage-png') && str_contains($output, 'data-sipp-stage-print') && str_contains($output, 'data-sipp-stage-close'), 'Export stage must expose PNG, print and close controls.');
 $expect(str_contains($output, 'sipp-export.js'), 'Export stage behaviour script must be loaded.');
 $expect(substr_count($output, 'data-case="') >= 2, 'Cards must carry machine-readable data for the poster and PNG export.');
+
+// The same snapshot becomes an archive at midnight in Jakarta, even though
+// yesterday's tomorrow bucket now bears today's date.
+$fixture['_cached_at'] = '2026-07-23T16:59:00+00:00';
+$stale = $render($fixture, '2026-07-24');
+$visible = preg_replace('~<details\b[^>]*>.*?</details>~s', '', $stale);
+$expect(str_contains($visible, 'id="sipp-schedule-title" tabindex="-1">Jadwal hari ini belum tersedia'), 'Stale heading must be a focusable fragment destination.');
+$expect(str_contains($visible, '23/07/2026 23:59 WIB') && str_contains($visible, 'href="https://sipp.pn-natuna.go.id/list_jadwal_sidang"'), 'Stale recovery must show last update and direct schedule link.');
+$expect(!str_contains($visible, '41/Pid.Sus') && !str_contains($stale, 'role="tab"') && !str_contains($stale, 'data-sipp-export'), 'Archives must never leak into active cards, tabs or exports.');
+$expect(substr_count($stale, '<details') === 2 && !preg_match('~<details\b[^>]*\sopen\b~i', $stale), 'Both archive days must start collapsed.');
+$expect((bool) preg_match('~<summary>Arsip jadwal: Kamis, 23 Jul\. 2026</summary>.*?41/Pid\.Sus.*?</details>~s', $stale), 'Archived cases must be grouped under the actual hearing date.');
+$expect(!str_contains($stale, 'Tidak ada sidang besok'), 'An archived empty day is not tomorrow.');
+
+$emptyDay = pn_natuna_sipp_parse_schedule('');
+$missing = $render(['days' => ['today' => $emptyDay, 'tomorrow' => $emptyDay]], '2026-07-23');
+$expect(str_contains($missing, 'Jadwal hari ini belum tersedia') && !str_contains($missing, '<details') && !str_contains($missing, 'Tidak ada sidang') && !str_contains($missing, 'Pembaruan terakhir'), 'Missing data is neither an archive nor a confirmed empty day.');
+$fixture['days']['today'] = $emptyDay;
+$partial = $render($fixture, '2026-07-23');
+$expect(!str_contains($partial, 'id="sipp-tab-today"') && str_contains($partial, 'aria-controls="sipp-panel-tomorrow" aria-selected="true"') && str_contains($partial, 'aria-labelledby="sipp-tab-tomorrow">'), 'A fresh tomorrow remains accessible when today is unavailable.');
 
 // Kontrak ekspor video/PNG: badge konteks, varian hari kosong, dan pipeline
 // rekaman yang cukup ringan untuk 1080x1920.

@@ -174,9 +174,6 @@ $expect($gaps[0] > $gaps[1] && $gaps[1] > $gaps[2], 'Tingkat seksi wajib menurun
 $expect(str_contains($sipp, 'function pn_natuna_sipp_day_status'), 'Status basi per hari wajib punya helper sendiri.');
 $expect(str_contains($sipp, 'function pn_natuna_sipp_label_date'), 'Label tanggal SIPP wajib bisa diurai untuk dibandingkan.');
 $expect(str_contains($sipp, "DateTimeZone('Asia/Jakarta')"), 'Perbandingan tanggal wajib memakai zona waktu Jakarta.');
-$expect(str_contains($sipp, 'sipp-tab-stale'), 'Tab basi wajib ditandai.');
-$expect(str_contains($sipp, 'sipp-stale-notice'), 'Panel basi wajib menyatakan tanggal aslinya.');
-$expect(str_contains($sipp, '$status[\'stale\'] ? ($schedule[\'date_label\']'), 'Judul tab wajib mengikuti status basi, bukan selalu "Hari Ini".');
 // Label ditulis ulang menjadi "Lihat detail perkara <nomor> — buka SIPP di tab baru"
 // oleh commit "Polish homepage hero and SIPP schedule". Yang dikontrak tetap sama:
 // tautan wajib menyebut nomor perkaranya, bukan sekadar "Lihat detail".

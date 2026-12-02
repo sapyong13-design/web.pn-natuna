@@ -443,11 +443,15 @@ function pn_natuna_sipp_label_date(string $label): string
 
 function pn_natuna_sipp_day_status(string $key): array
 {
-    $timezone = new DateTimeZone('Asia/Jakarta');
-    $expected = (new DateTimeImmutable('today', $timezone))
-        ->modify($key === 'tomorrow' ? '+1 day' : 'today')
-        ->format('Y-m-d');
-    $schedule = pn_natuna_sipp_load_cache()['days'][$key] ?? [];
+    return pn_natuna_sipp_schedule_status(
+        pn_natuna_sipp_load_cache()['days'][$key] ?? [],
+        new DateTimeImmutable($key === 'tomorrow' ? 'tomorrow' : 'today', new DateTimeZone('Asia/Jakarta'))
+    );
+}
+
+function pn_natuna_sipp_schedule_status(array $schedule, DateTimeImmutable $date): array
+{
+    $expected = $date->format('Y-m-d');
     $labelDate = pn_natuna_sipp_label_date((string) ($schedule['date_label'] ?? ''));
     $updated = (string) ($schedule['updated'] ?? '');
 
@@ -459,16 +463,26 @@ function pn_natuna_sipp_day_status(string $key): array
     ];
 }
 
-function pn_natuna_sipp_render_schedule(): void
+function pn_natuna_sipp_render_schedule(?array $cache = null, ?DateTimeImmutable $today = null): void
 {
+    $cache ??= pn_natuna_sipp_load_cache();
+    $today ??= new DateTimeImmutable('today', new DateTimeZone('Asia/Jakarta'));
     $url = 'https://sipp.pn-natuna.go.id/list_jadwal_sidang';
     $logoPath = '/images/brand/logo-pn-natuna.webp';
     $logoUrl = $logoPath . '?v=' . filemtime(JPATH_ROOT . $logoPath);
-    $cache = pn_natuna_sipp_load_cache();
     $statuses = [
-        'today' => pn_natuna_sipp_day_status('today'),
-        'tomorrow' => pn_natuna_sipp_day_status('tomorrow'),
+        'today' => pn_natuna_sipp_schedule_status($cache['days']['today'], $today),
+        'tomorrow' => pn_natuna_sipp_schedule_status($cache['days']['tomorrow'], $today->modify('+1 day')),
     ];
+    $active = array_filter($statuses, static fn(array $status): bool => !$status['stale']);
+    $selected = array_key_first($active);
+    $updated = $statuses['today']['updated'];
+    if ($statuses['today']['stale'] && $updated === '' && !empty($cache['_cached_at'])) {
+        $cachedAt = DateTimeImmutable::createFromFormat(DATE_ATOM, $cache['_cached_at']);
+        if ($cachedAt) {
+            $updated = $cachedAt->setTimezone($today->getTimezone())->format('d/m/Y H:i') . ' WIB';
+        }
+    }
     $days = [
         'today' => ['title' => 'Hari Ini', 'empty' => 'Tidak ada sidang hari ini'],
         'tomorrow' => ['title' => 'Besok', 'empty' => 'Tidak ada sidang besok'],
@@ -478,36 +492,34 @@ function pn_natuna_sipp_render_schedule(): void
       <div class="sipp-schedule-head sipp-schedule-head-simple">
         <div>
           <p class="section-kicker">Informasi Perkara</p>
-          <h2 id="sipp-schedule-title">Jadwal Sidang Hari Ini &amp; Besok</h2>
-          <p class="section-desc"><?php if ($statuses['today']['stale']) : ?>Jadwal hari ini belum termuat dari SIPP.<?php if ($statuses['today']['updated'] !== '') : ?> Data terakhir yang berhasil dimuat: <?php echo htmlspecialchars($statuses['today']['updated'], ENT_QUOTES, 'UTF-8'); ?>.<?php endif; ?> Hubungi PTSP 0773-3211203 atau buka SIPP langsung.<?php else : ?>Agenda persidangan resmi yang diperbarui otomatis dari SIPP.<?php endif; ?></p>
+          <h2 id="sipp-schedule-title" tabindex="-1"><?php echo $statuses['today']['stale'] ? 'Jadwal hari ini belum tersedia' : 'Jadwal Sidang Hari Ini' . (isset($active['tomorrow']) ? ' &amp; Besok' : ''); ?></h2>
+          <p class="section-desc"><?php if ($statuses['today']['stale']) : ?><?php if ($updated !== '') : ?>Pembaruan terakhir: <?php echo htmlspecialchars($updated, ENT_QUOTES, 'UTF-8'); ?>. <?php endif; ?>Periksa jadwal langsung di SIPP.<?php elseif ($statuses['tomorrow']['stale']) : ?>Jadwal besok belum tersedia.<?php else : ?>Agenda persidangan resmi yang diperbarui otomatis dari SIPP.<?php endif; ?></p>
         </div>
         <a class="section-action" href="<?php echo $url; ?>" target="_blank" rel="noopener">Buka jadwal lengkap di SIPP</a>
       </div>
+      <?php if ($active) : ?>
       <div class="sipp-day-tabs" role="tablist" aria-label="Pilih hari jadwal sidang">
         <?php
-        foreach ($days as $key => $day) :
+        foreach ($active as $key => $status) :
             $schedule = $cache['days'][$key];
-            $status = $statuses[$key];
-            // Saat basi, judul tab jadi tanggal literalnya. Barisan kedua tidak
-            // boleh mengulang tanggal yang sama; ia menyatakan peran yang gagal
-            // dipenuhi hari itu, supaya pembaca tahu apa yang seharusnya ada.
-            $tabTitle = $status['stale'] ? ($schedule['date_label'] ?: $status['expected']) : $day['title'];
-            $tabSub = $status['stale']
-                ? 'bukan ' . mb_strtolower($day['title'], 'UTF-8')
-                : ($schedule['date_label'] ?: $status['expected']);
         ?>
-          <button type="button" role="tab" id="sipp-tab-<?php echo $key; ?>" aria-controls="sipp-panel-<?php echo $key; ?>" aria-selected="<?php echo $key === 'today' ? 'true' : 'false'; ?>" tabindex="<?php echo $key === 'today' ? '0' : '-1'; ?>"<?php echo $status['stale'] ? ' class="sipp-tab-stale" data-stale="true"' : ''; ?>>
-            <strong><?php echo htmlspecialchars($tabTitle, ENT_QUOTES, 'UTF-8'); ?></strong>
-            <span><?php echo htmlspecialchars($tabSub, ENT_QUOTES, 'UTF-8'); ?></span>
+          <button type="button" role="tab" id="sipp-tab-<?php echo $key; ?>" aria-controls="sipp-panel-<?php echo $key; ?>" aria-selected="<?php echo $key === $selected ? 'true' : 'false'; ?>" tabindex="<?php echo $key === $selected ? '0' : '-1'; ?>">
+            <strong><?php echo $days[$key]['title']; ?></strong>
+            <span><?php echo htmlspecialchars($schedule['date_label'], ENT_QUOTES, 'UTF-8'); ?></span>
             <b><?php echo count($schedule['rows']); ?> perkara</b>
           </button>
         <?php endforeach; ?>
       </div>
-      <?php foreach ($days as $key => $day) : $schedule = $cache['days'][$key]; $status = $statuses[$key]; ?>
-        <div class="sipp-day-panel" role="tabpanel" id="sipp-panel-<?php echo $key; ?>" aria-labelledby="sipp-tab-<?php echo $key; ?>"<?php echo $key === 'today' ? '' : ' hidden'; ?>>
-          <?php if ($status['stale']) : ?>
-            <p class="sipp-stale-notice" role="status">Daftar di bawah ini adalah agenda <?php echo htmlspecialchars($schedule['date_label'] ?: $status['expected'], ENT_QUOTES, 'UTF-8'); ?> &mdash; bukan <?php echo mb_strtolower($day['title'], 'UTF-8'); ?>.</p>
-          <?php endif; ?>
+      <?php endif; ?>
+      <?php foreach ($days as $key => $day) :
+          $schedule = $cache['days'][$key];
+          $status = $statuses[$key];
+          if ($status['stale'] && $status['label_date'] === '') continue;
+          if ($status['stale']) : ?>
+        <details class="sipp-archive">
+          <summary>Arsip jadwal: <?php echo htmlspecialchars($schedule['date_label'], ENT_QUOTES, 'UTF-8'); ?></summary>
+      <?php else : ?>
+        <div class="sipp-day-panel" role="tabpanel" id="sipp-panel-<?php echo $key; ?>" aria-labelledby="sipp-tab-<?php echo $key; ?>"<?php echo $key === $selected ? '' : ' hidden'; ?>>
           <?php
           $rooms = [];
           foreach ($schedule['rows'] as $scheduleRow) {
@@ -521,13 +533,14 @@ function pn_natuna_sipp_render_schedule(): void
             <p class="sipp-day-toolbar__meta">
               <span><?php echo count($schedule['rows']); ?> perkara</span>
               <?php if ($rooms) : ?><span><?php echo count($rooms); ?> ruang sidang</span><?php endif; ?>
-              <?php if ($schedule['updated'] !== '') : ?><span>Diperbarui <?php echo htmlspecialchars($schedule['updated'], ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
+              <?php if ($status['updated'] !== '') : ?><span>Diperbarui <?php echo htmlspecialchars($status['updated'], ENT_QUOTES, 'UTF-8'); ?></span><?php endif; ?>
             </p>
             <button type="button" class="sipp-export" data-sipp-export="<?php echo $key; ?>" aria-haspopup="dialog" aria-controls="sipp-stage" hidden>
               <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12 3v10m0 0 3.5-3.5M12 13 8.5 9.5M5 15v4h14v-4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <span>Ekspor jadwal</span>
             </button>
           </div>
+          <?php endif; ?>
           <?php if ($schedule['rows']) : ?>
             <div class="sipp-cards">
               <?php foreach ($schedule['rows'] as $index => $row) : ?>
@@ -555,12 +568,13 @@ function pn_natuna_sipp_render_schedule(): void
           <?php else : ?>
             <div class="sipp-empty">
               <span class="sipp-empty-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="30" height="30"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14h18V6a2 2 0 0 0-2-2zm0 16H5V10h14z" fill="currentColor"/></svg></span>
-              <strong><?php echo $day['empty']; ?></strong>
+              <strong><?php echo $status['stale'] ? 'Tidak ada sidang pada tanggal ini' : $day['empty']; ?></strong>
               <span>Hubungi <a href="tel:07733211203">0773-3211203</a> atau <a href="<?php echo htmlspecialchars($url, ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener">buka jadwal SIPP</a>.</span>
             </div>
           <?php endif; ?>
-        </div>
+        <?php if ($status['stale']) : ?></details><?php else : ?></div><?php endif; ?>
       <?php endforeach; ?>
+      <?php if ($active) : ?>
       <div class="sipp-stage" id="sipp-stage" role="dialog" aria-modal="true" aria-labelledby="sipp-stage-title" hidden>
         <figure class="sipp-poster" id="sipp-poster">
           <img class="sipp-poster__watermark" src="<?php echo $logoUrl; ?>" alt="" aria-hidden="true">
@@ -627,8 +641,11 @@ function pn_natuna_sipp_render_schedule(): void
           <button type="button" data-sipp-stage-close>Tutup</button>
         </div>
       </div>
+      <?php endif; ?>
     </section>
+    <?php if ($active) : ?>
     <script src="/templates/pn_natuna_2026/js/sipp-tabs.js" defer></script>
     <script src="/templates/pn_natuna_2026/js/sipp-export.js?v=<?php echo @filemtime(__DIR__ . '/js/sipp-export.js') ?: '1'; ?>" defer></script>
+    <?php endif; ?>
     <?php
 }

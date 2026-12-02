@@ -22,8 +22,6 @@ required = {
     "dark brand title": "body.is-dark .brand-lockup .brand-title",
     "dark brand address": "body.is-dark .brand-lockup p",
 
-    # Panel berita hero kembali ke slider tiga slide, jadi kontrak dark mode-nya
-    # ikut kembali ke selektor panel itu.
     "news tabs": "body.is-dark .hero-news-panel .hero-tabs button",
     "news list items": "body.is-dark .hero-news-panel .hero-tab-list a",
     "profile fact gradients": "body.is-dark .sejarah-fact-grid > div",
@@ -32,8 +30,7 @@ required = {
     "mobile dark surface tokens": "body.is-dark {\n    --mobile-surface: #0f151a;",
     "mobile dark header title": "body.is-dark .brand-lockup .brand-title::before",
     "mobile dark menu control": "body.is-dark .menu-toggle",
-    "mobile start heading": "body.is-dark.is-home .mobile-section-heading",
-    "dark active video item": "body.is-dark .youtube-showcase-item.is-active",
+    "homepage shortcut navigation": "body.is-dark.is-home .service-start",
     "dark map kicker": "body.is-dark .home-map-heading p",
 
 }
@@ -42,6 +39,5 @@ assert not missing, "Missing dark-mode contracts: " + ", ".join(missing)
 assert "body.is-dark .quick-links.app-strip {\n  background: #0f151a;" in css, "Quick service wrapper must merge with the dark page surface"
 assert "body.is-dark .header-brand {\n  background:" in css and "#151c22" in css, "Brand header must join the dark header surface"
 assert "--mobile-surface-raised: #151c22;" in css and "--mobile-line: #46515a;" in css, "Mobile dark token family must be complete"
-assert 'body.is-dark .youtube-showcase-item.is-active,\nbody.is-dark .youtube-showcase-item[aria-current="true"] {\n  border-color: var(--dark-content-accent);\n  background-color: var(--showcase-active-bg);' in css, "Active video item must apply the dark surface token above the dark base rule"
 
 print("Dark-mode CSS contract: ok")

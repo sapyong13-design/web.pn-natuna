@@ -78,4 +78,8 @@ $user->allow([1, 2]);
 $expect($ids(pn_natuna_hero_latest_articles(12, 2)) === [2, 7], 'Authorized article participates in ordering before limit.');
 $expect($ids(pn_natuna_hero_latest_articles(13)) === [8], 'Authorized visitor sees restricted category.');
 $expect(pn_natuna_hero_latest_articles(14) === [], 'Authorization must not bypass category publication.');
+$insert(11, ['catid' => 13, 'publish_up' => '2006-01-01 00:00:00', 'metadata' => '{"homepage_deadline":"2026-12-21"}']);
+$expect($ids(pn_natuna_hero_latest_articles(13, 1, '2026-12-21')) === [11], 'The timed announcement is eligible through its final local date.');
+$expect($ids(pn_natuna_hero_latest_articles(13, 1, '2026-12-22')) === [8], 'After expiry, the next eligible item must take the spotlight even when the result is limited to one.');
+$expect($ids(pn_natuna_hero_latest_articles(13, 20)) === [11, 8], 'Without a spotlight date, the expired article remains available.');
 echo "Hero article access regression passed.\n";
